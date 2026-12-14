@@ -18,6 +18,7 @@ public class TeleOpDrive extends LinearOpMode {
     private DcMotor intakeMotor;
     private DcMotor transferMotor;
     private DcMotor shooterMotor;
+    private DcMotor turretMotor;
 
 
     private boolean slowMode = false;
@@ -52,6 +53,7 @@ public class TeleOpDrive extends LinearOpMode {
         intakeMotor = hardwareMap.get(DcMotor.class, "intakeMotor");
         transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
         shooterMotor = hardwareMap.get(DcMotor.class, "shooterMotor");
+        turretMotor = hardwareMap.get(DcMotor.class, "turretMotor");
 
         // Configure motor behavior
         intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -60,18 +62,21 @@ public class TeleOpDrive extends LinearOpMode {
         transferMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         shooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        turretMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        turretMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         // Switch to REVERSE if positive power pushes game pieces away
         intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         transferMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        turretMotor.setDirection(DcMotorSimple.Direction.REVERSE);
 
         telemetry.addLine("Mecanum TeleOp initialized. Press Play.");
         telemetry.update();
 
         double intakePower = 0.0;
         double transferPower = 0.0;
-
+        double turretPower = 0.0;
 
         waitForStart();
 
@@ -109,29 +114,36 @@ public class TeleOpDrive extends LinearOpMode {
             brPower /= maxMagnitude;
 
             // Apply slow-mode scaling if toggled on
-            double scale = slowMode ? SLOW_MODE_SCALE : 0.85;
+            double scale = slowMode ? SLOW_MODE_SCALE : 0.75;
             leftFront.setPower(flPower * scale);
             rightFront.setPower(frPower * scale);
             leftRear.setPower(blPower * scale);
             rightRear.setPower(brPower * scale);
 
-            if (gamepad1.x) {
+            if (gamepad1.left_bumper) {
                 intakePower = 1.0;
-            }
-            if (gamepad1.y) {
-                intakePower = 0.0;
-                transferPower = 0.0;
-            }
-            if (gamepad1.a) {
                 transferPower = 1.0;
             }
-            if (gamepad1.b) {
+            if (gamepad1.left_trigger_pressed) {
+                intakePower = -1.0;
                 transferPower = -1.0;
+            }
+            if (gamepad1.x) {
+                intakePower = 0.0;
+                transferPower = 0.0;
+                turretPower = 0.0;
+            }
+            if (gamepad1.dpad_left) {
+                turretPower = -25.0;
+            }
+            if (gamepad1.dpad_right) {
+                turretPower = 25.0;
             }
 
             // Apply power to motor
             intakeMotor.setPower(intakePower);
             transferMotor.setPower(transferPower);
+            turretMotor.setPower(turretPower);
 
             // Driver telemetry
             telemetry.addData("Slow Mode", slowMode ? "ON (%.0f%%)" : "OFF (100%%)", SLOW_MODE_SCALE * 100);
@@ -141,6 +153,7 @@ public class TeleOpDrive extends LinearOpMode {
             telemetry.addData("--- INTAKE MOTOR STATUS ---", "");
             telemetry.addData("Intake Motor", "%.2f", intakePower);
             telemetry.addData("Transfer Motor", "%.2f", transferPower);
+            telemetry.addData("Turret Motor", "%.2f", turretPower);
             telemetry.update();
         }
 
