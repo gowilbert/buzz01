@@ -66,7 +66,7 @@ public class TeleOpDrive extends LinearOpMode {
         turretMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         // Switch to REVERSE if positive power pushes game pieces away
-        intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        intakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
         transferMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         turretMotor.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -114,7 +114,7 @@ public class TeleOpDrive extends LinearOpMode {
             brPower /= maxMagnitude;
 
             // Apply slow-mode scaling if toggled on
-            double scale = slowMode ? SLOW_MODE_SCALE : 0.75;
+            double scale = slowMode ? SLOW_MODE_SCALE : 1.0;
             leftFront.setPower(flPower * scale);
             rightFront.setPower(frPower * scale);
             leftRear.setPower(blPower * scale);
