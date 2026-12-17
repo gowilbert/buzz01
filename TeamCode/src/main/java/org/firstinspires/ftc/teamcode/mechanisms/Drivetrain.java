@@ -1,65 +1,56 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
-import com.pedropathing.drivetrain.DrivePowers;
-import com.pedropathing.follower.Follower;
-import com.pedropathing.follower.ManualDrive;
-import com.pedropathing.ivy.Command;
-import com.pedropathing.math.Pose;
-import com.qualcomm.robotcore.hardware.HardwareMap;
-import java.util.function.DoubleSupplier;
-import org.firstinspires.ftc.teamcode.OpModeStorage;
-import org.firstinspires.ftc.teamcode.pedro.Constants;
-
+import com.qualcomm.robotcore.hardware.Gamepad;
+import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.robot.Mechanism;
 
 public class Drivetrain implements Mechanism {
-    private final Follower follower;
-    private boolean holdWhenIdle = true;
+    public final NextMotor frontLeft = new NextMotor("leftFront");
+    public final NextMotor frontRight = new NextMotor("rightFront");
+    public final NextMotor backLeft = new NextMotor("leftRear");
+    public final NextMotor backRight = new NextMotor("rightRear");
 
-    public Drivetrain(HardwareMap hardwareMap) {
-        this.follower = Constants.create(hardwareMap);
+    // Max change in power per second (tune based on floor traction & speed)
+    private final SlewRateLimiter driveLimiter = new SlewRateLimiter(1.8);
+    private final SlewRateLimiter strafeLimiter = new SlewRateLimiter(1.8);
+    private final SlewRateLimiter turnLimiter = new SlewRateLimiter(4.0);
 
-        if (OpModeStorage.autonomousEndPose != null) {
-            follower.setPose(OpModeStorage.autonomousEndPose);
-        }
+    public Drivetrain() {
+        frontLeft.setDirection(NextMotor.Direction.FORWARD);
+        frontRight.setDirection(NextMotor.Direction.REVERSE);
+        backLeft.setDirection(NextMotor.Direction.FORWARD);
+        backRight.setDirection(NextMotor.Direction.FORWARD);
+        frontLeft.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
+        frontRight.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
+        backLeft.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
+        backRight.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
     }
 
-    public Command updateLocalization() {
-        return infinite(follower::update);
+    public void driveTeleop(Gamepad gamepad1) {
+        double y = driveLimiter.calculate(-gamepad1.left_stick_y);
+        double x = strafeLimiter.calculate(gamepad1.left_stick_x);
+        double rx = turnLimiter.calculate(gamepad1.right_stick_x);
+
+        double denom = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1.0);
+        double fl = (y + x + rx) / denom;
+        double bl = (y - x + rx) / denom;
+        double fr = (y - x - rx) / denom;
+        double br = (y + x - rx) / denom;
+
+        frontLeft.setThrottle(fl);
+        frontRight.setThrottle(fr);
+        backLeft.setThrottle(bl);
+        backRight.setThrottle(br);
     }
 
-    public Command driveFieldCentric(
-            DoubleSupplier forward,
-            DoubleSupplier lateral,
-            DoubleSupplier turn
-    ) {
-        return infinite(() -> {
-            follower.update();
+    public void stop() {
+        driveLimiter.reset(0.0);
+        strafeLimiter.reset(0.0);
+        turnLimiter.reset(0.0);
 
-            DrivePowers powers = ManualDrive.fieldCentric(
-                    forward.getAsDouble(),
-                    lateral.getAsDouble(),
-                    turn.getAsDouble(),
-                    follower.pose().heading()
-            );
-
-            if (holdWhenIdle) {
-                ManualDrive.driveOrHold(follower, powers);
-            } else {
-                follower.manual(powers);
-            }
-        });
-    }
-
-    public void setHoldWhenIdle(boolean holdWhenIdle) {
-        this.holdWhenIdle = holdWhenIdle;
-    }
-
-    public Pose getPose() {
-        return follower.pose();
-    }
-
-    public Follower getFollower() {
-        return follower;
+        frontLeft.setThrottle(0.0);
+        frontRight.setThrottle(0.0);
+        backLeft.setThrottle(0.0);
+        backRight.setThrottle(0.0);
     }
 }

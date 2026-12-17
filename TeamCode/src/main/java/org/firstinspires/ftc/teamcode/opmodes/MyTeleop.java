@@ -1,38 +1,64 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.groups.Groups.parallel;
+
+import static dev.nextftc.units.Units.RotationsPerMinute;
+
+import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.math.Pose;
+
+import org.firstinspires.ftc.teamcode.robot.MyRobot;
+
+
 import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.opmode.NextTeleop;
-import org.firstinspires.ftc.teamcode.mechanisms.Drivetrain;
+import dev.nextftc.robot.triggers.CommandGamepad;
+import dev.nextftc.robot.triggers.Trigger;
 
-@NextTeleop(name = "BioBuzz Teleop")
+@NextTeleop(name = "Teleop")
 public class MyTeleop extends NextOpMode {
-    private static final Drivetrain drivetrain = new Drivetrain();
+    private final MyRobot myRobot;
 
-    @Override
-    public void onInit() {
-        telemetry.addData("Start Pose", drivetrain.getPose());
-        telemetry.update();
+    public MyTeleop(MyRobot myRobot) {
+        super(myRobot);
+        this.myRobot = myRobot;
+
+        Scheduler.reset();
     }
 
     @Override
-    public void onStart() {
-        drivetrain.driveFieldCentric(
-                () -> -gamepad1.left_stick_y,
-                () -> -gamepad1.left_stick_x,
-                () -> -gamepad1.right_stick_x
-        ).schedule();
+    public void start() {
+        Trigger.Companion.getDefaultEventLoop().clear();
+
+        CommandGamepad gp1 = new CommandGamepad(gamepad1);
+
+        myRobot.init(hardwareMap);
+        myRobot.init().schedule();
+
+        myRobot.startDrive(gamepad1);
+
+        gp1.leftBumper().onTrue(
+                parallel(
+                        instant(()->myRobot.getIntake().cycle())
+                        , instant(()->myRobot.getTransfer().cycle())));
     }
 
     @Override
-    public void onUpdate() {
-        if (gamepad1.dpad_up) {
-            drivetrain.setHoldWhenIdle(true);
-        } else if (gamepad1.dpad_down) {
-            drivetrain.setHoldWhenIdle(false);
+    public void periodic() {
+        if (myRobot.getFollower() != null) {
+            Pose pose = myRobot.getFollower().pose();
+            telemetry.addData("Pedro X", pose.x());
+            telemetry.addData("Pedro Y", pose.y());
+            telemetry.addData("Pedro Heading (deg)", Math.toDegrees(pose.heading()));
+        } else {
+            telemetry.addData("Pedro", "follower is null");
         }
-
-        telemetry.addData("Hold When Idle", drivetrain.getPose() != null ? "READY" : "INIT");
-        telemetry.addData("Pose", drivetrain.getPose());
         telemetry.update();
+    }
+
+    @Override
+    public void end() {
     }
 }
