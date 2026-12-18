@@ -11,8 +11,8 @@ import dev.nextftc.units.measuretypes.Angle;
 public class Turret implements Mechanism {
     // Default travel envelope around home (0.0 deg):
     // Clockwise is positive (+), Counter-Clockwise is negative (-)
-    public static final double TOTAL_TRAVEL_RANGE_DEG = 630.0;
-    public static final double DEFAULT_CCW_LIMIT_DEG = -145.0;
+    public static final double TOTAL_TRAVEL_RANGE_DEG = 600.0;
+    public static final double DEFAULT_CCW_LIMIT_DEG = -140.0;
     public static final double DEFAULT_CW_LIMIT_DEG = DEFAULT_CCW_LIMIT_DEG + TOTAL_TRAVEL_RANGE_DEG; // +535.0 deg
 
     private static final double MANUAL_SPEED = 0.35;

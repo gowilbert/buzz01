@@ -17,7 +17,6 @@ public class Shooter implements Mechanism {
 
     public Shooter() {
         shooterMotor.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.FLOAT);
-        blockBalls();
     }
 
     public void toggle() {

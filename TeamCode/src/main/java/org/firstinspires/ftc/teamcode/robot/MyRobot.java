@@ -93,5 +93,6 @@ public class MyRobot implements NextRobot {
     public Set<Mechanism> getMechanisms() {
 
         return Set.of(intake, transfer, turret, shooter, drivetrain, pedroMechanism);
+
     }
 }

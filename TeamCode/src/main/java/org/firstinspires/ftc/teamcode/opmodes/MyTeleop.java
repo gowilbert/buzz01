@@ -37,6 +37,8 @@ public class MyTeleop extends NextOpMode {
         myRobot.init(hardwareMap);
         myRobot.init().schedule();
 
+        myRobot.getShooter().blockBalls();
+
         myRobot.startDrive(gamepad1);
 
         // Intake and Transfer
