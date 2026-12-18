@@ -1,11 +1,13 @@
 package org.firstinspires.ftc.teamcode.opmodes.tuning;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 @TeleOp(name = "Z: Tuning: Basic TeleOp")
+@Disabled
 public class TeleOpDrive extends LinearOpMode {
 
     // Precision / slow-mode speed multiplier (e.g., 0.45 = 45% power)

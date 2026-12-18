@@ -11,22 +11,23 @@ import dev.nextftc.units.measuretypes.Angle;
 public class Turret implements Mechanism {
     // Default travel envelope around home (0.0 deg):
     // Clockwise is positive (+), Counter-Clockwise is negative (-)
-    public static final double DEFAULT_CW_LIMIT_DEG = 75.0;
-    public static final double DEFAULT_CCW_LIMIT_DEG = 675.0;
+    public static final double TOTAL_TRAVEL_RANGE_DEG = 630.0;
+    public static final double DEFAULT_CCW_LIMIT_DEG = -145.0;
+    public static final double DEFAULT_CW_LIMIT_DEG = DEFAULT_CCW_LIMIT_DEG + TOTAL_TRAVEL_RANGE_DEG; // +535.0 deg
 
     private static final double MANUAL_SPEED = 0.35;
     private static final double HOMING_SPEED = 0.20;
+    private static final double CW_CAL_SPEED = 0.14;
 
     // Flip to -1.0 if raw encoder degrees decrease as the turret moves Clockwise (+)
     private static final double ANGLE_SIGN = 1.0;
 
     // Multiplier to convert reported encoder delta degrees into real turret degrees.
-    // Set to actualTurretDeg / reportedDeltaDeg once calibrated (80:1 total reduction:
+    // Scaled from 180.0 deg CW physical test reading 154.125 deg (80:1 total reduction:
     // 4:1 * 3:1 cartridges = 12:1 gearbox, 200T / 30T spur gears = 6.67:1).
     private static final double MOTOR_ENCODER_CPR = 28.0;
     private static final double TOTAL_GEAR_RATIO = 80.0;
-    private static final double ANGLE_SCALE =
-            360.0 / (MOTOR_ENCODER_CPR * TOTAL_GEAR_RATIO * Math.toDegrees(1.0));
+    private static final double ANGLE_SCALE = 0.00326909; // calibration result
 
     public enum TurnDirection {
         CLOCKWISE(+1.0),
@@ -43,7 +44,7 @@ public class Turret implements Mechanism {
     public final NextDigitalSensor turretLimitSwitch = new NextDigitalSensor("turretLimitSwitch");
 
     private double maxCwAngleDeg = DEFAULT_CW_LIMIT_DEG;
-    private double minCcwAngleDeg = -DEFAULT_CCW_LIMIT_DEG;
+    private double minCcwAngleDeg = DEFAULT_CCW_LIMIT_DEG;
 
     private boolean homed = false;
     private boolean homingActive = false;
@@ -51,6 +52,15 @@ public class Turret implements Mechanism {
 
     private double zeroAngleDeg = 0.0;
     private double currentAngleDeg = 0.0;
+
+    // 360-degree CW calibration state (run after homing CCW with Y)
+    private boolean cwCalActive = false;
+    private boolean prevCalButtonPressed = false;
+    private double cwCalStartEncoderDeg = 0.0;
+    private double cwCalStartAngleDeg = 0.0;
+    private double lastMeasuredEncoderDeltaDeg = 0.0;
+    private double lastComputedAngleScale = ANGLE_SCALE;
+    private String cwCalStatus = "Ready: press Y to home CCW, then press X for 360 deg CW cal";
 
     public Turret() {
         turretMotor.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
@@ -60,7 +70,7 @@ public class Turret implements Mechanism {
      * Configures the positive (Clockwise) travel limit in degrees from home (0.0 deg).
      */
     public void setMaxCwAngleDeg(double cwLimitDeg) {
-        this.maxCwAngleDeg = Math.abs(cwLimitDeg);
+        this.maxCwAngleDeg = cwLimitDeg;
     }
 
     public double getMaxCwAngleDeg() {
@@ -69,7 +79,7 @@ public class Turret implements Mechanism {
 
     /**
      * Configures the negative (Counter-Clockwise) travel magnitude in degrees from home (0.0 deg),
-     * stored internally as a negative angle (e.g., 675.0 -> -675.0 deg).
+     * stored internally as a negative angle (e.g., 140.0 -> -140.0 deg).
      */
     public void setMaxCcwTravelDeg(double ccwMagnitudeDeg) {
         this.minCcwAngleDeg = -Math.abs(ccwMagnitudeDeg);
@@ -83,6 +93,7 @@ public class Turret implements Mechanism {
      * Starts homing toward the magnetic limit switch in the specified rotational direction.
      */
     public void startHoming(TurnDirection directionTowardSwitch) {
+        cwCalActive = false;
         if (turretLimitSwitch.isTriggered()) {
             completeHoming();
             return;
@@ -99,12 +110,48 @@ public class Turret implements Mechanism {
         turretMotor.setThrottle(0.0);
     }
 
+    /**
+     * Starts a 360-degree CW calibration sweep after homing has completed.
+     */
+    public void startCw360Calibration() {
+        if (!homed || homingActive) {
+            cwCalStatus = "Home with Y (CCW) first before starting 360 deg CW calibration";
+            return;
+        }
+        cwCalStartEncoderDeg = readEncoderAngleDeg();
+        cwCalStartAngleDeg = currentAngleDeg;
+        cwCalActive = true;
+        cwCalStatus = "Sweeping 360 deg CW...";
+    }
+
+    public void cancelCw360Calibration() {
+        cwCalActive = false;
+        turretMotor.setThrottle(0.0);
+        cwCalStatus = "CW 360 calibration cancelled";
+    }
+
     public boolean isHomed() {
         return homed;
     }
 
     public boolean isHoming() {
         return homingActive;
+    }
+
+    public boolean isCwCalActive() {
+        return cwCalActive;
+    }
+
+    public String getCwCalStatus() {
+        return cwCalStatus;
+    }
+
+    public double getLastMeasuredEncoderDeltaDeg() {
+        return lastMeasuredEncoderDeltaDeg;
+    }
+
+    public double getLastComputedAngleScale() {
+        return lastComputedAngleScale;
     }
 
     public double getZeroAngleDeg() {
@@ -129,6 +176,7 @@ public class Turret implements Mechanism {
 
     public void turn(TurnDirection direction) {
         homingActive = false;
+        cwCalActive = false;
         double command = direction.throttleSign * MANUAL_SPEED;
 
         if (homed && !isWithinTravelLimits(direction)) {
@@ -139,15 +187,33 @@ public class Turret implements Mechanism {
     }
 
     public void stopManual() {
-        if (!homingActive) {
+        if (!homingActive && !cwCalActive) {
             turretMotor.setThrottle(0.0);
         }
     }
 
     /**
-     * Manual control using D-Pad Right -> Clockwise (+), D-Pad Left -> Counter-Clockwise (-).
+     * Manual control:
+     * - Y: home CCW toward magnetic limit switch
+     * - X: start 360 deg CW calibration after homing
+     * - D-Pad Right: jog Clockwise (+)
+     * - D-Pad Left: jog Counter-Clockwise (-)
      */
     public void updateManual(Gamepad gamepad) {
+        if (gamepad.y) {
+            startHoming(TurnDirection.COUNTER_CLOCKWISE);
+        }
+
+        boolean calButtonPressed = gamepad.x;
+        if (calButtonPressed && !prevCalButtonPressed) {
+            startCw360Calibration();
+        }
+        prevCalButtonPressed = calButtonPressed;
+
+        if (homingActive || cwCalActive) {
+            return;
+        }
+
         boolean cwHeld = gamepad.dpad_right;
         boolean ccwHeld = gamepad.dpad_left;
 
@@ -155,7 +221,7 @@ public class Turret implements Mechanism {
             turnClockwise();
         } else if (ccwHeld && !cwHeld) {
             turnCounterClockwise();
-        } else if (!homingActive) {
+        } else {
             turretMotor.setThrottle(0.0);
         }
     }
@@ -174,13 +240,37 @@ public class Turret implements Mechanism {
         if (homed) {
             double deltaDeg = readEncoderAngleDeg() - zeroAngleDeg;
             currentAngleDeg = ANGLE_SIGN * deltaDeg * ANGLE_SCALE;
+        }
 
-            // Enforce soft limits continuously in periodic() as well
+        if (cwCalActive) {
+            updateCw360Calibration();
+            return;
+        }
+
+        if (homed) {
+            // Enforce soft limits continuously in periodic() during normal operation
             if (currentAngleDeg >= maxCwAngleDeg && turretMotor.getThrottle() > 0.0) {
                 turretMotor.setThrottle(0.0);
             } else if (currentAngleDeg <= minCcwAngleDeg && turretMotor.getThrottle() < 0.0) {
                 turretMotor.setThrottle(0.0);
             }
+        }
+    }
+
+    private void updateCw360Calibration() {
+        double encoderDeltaDeg = Math.abs(readEncoderAngleDeg() - cwCalStartEncoderDeg);
+        double scaledTravelDeg = Math.abs(currentAngleDeg - cwCalStartAngleDeg);
+
+        if (scaledTravelDeg >= 360.0) {
+            turretMotor.setThrottle(0.0);
+            cwCalActive = false;
+            lastMeasuredEncoderDeltaDeg = encoderDeltaDeg;
+            if (encoderDeltaDeg > 0.0) {
+                lastComputedAngleScale = 360.0 / encoderDeltaDeg;
+            }
+            cwCalStatus = "Complete: copy Computed ANGLE_SCALE";
+        } else {
+            turretMotor.setThrottle(TurnDirection.CLOCKWISE.throttleSign * CW_CAL_SPEED);
         }
     }
 

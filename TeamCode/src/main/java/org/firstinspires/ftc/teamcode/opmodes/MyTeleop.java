@@ -45,12 +45,18 @@ public class MyTeleop extends NextOpMode {
                         instant(()->myRobot.getIntake().cycle())
                         , instant(()->myRobot.getTransfer().cycle())));
 
-        // Turret homing & cancel using CommandGamepad (no prevHomeButton needed)
+        // Turret homing (Y), 360 deg CW calibration (X), and cancel both (B)
         gp1.y().onTrue(
                 instant(() -> myRobot.getTurret().startHoming(Turret.TurnDirection.COUNTER_CLOCKWISE))
         );
+        gp1.x().onTrue(
+                instant(() -> myRobot.getTurret().startCw360Calibration())
+        );
         gp1.b().onTrue(
-                instant(() -> myRobot.getTurret().cancelHoming())
+                instant(() -> {
+                    myRobot.getTurret().cancelHoming();
+                    myRobot.getTurret().cancelCw360Calibration();
+                })
         );
 
         // Manual CCW / CW via D-Pad Left / D-Pad Right
@@ -75,6 +81,11 @@ public class MyTeleop extends NextOpMode {
                     }
                 })
         );
+
+        // Shooter
+        gp1.rightBumper().onTrue(
+                instant(() -> myRobot.getShooter().toggle())
+        );
     }
 
     @Override
@@ -88,12 +99,23 @@ public class MyTeleop extends NextOpMode {
             telemetry.addData("Pedro", "follower is null");
         }
 
-        telemetry.addData("Turret Homed", myRobot.getTurret().isHomed());
-        telemetry.addData("Turret Homing Active", myRobot.getTurret().isHoming());
-        telemetry.addData("Turret Limit Triggered", myRobot.getTurret().turretLimitSwitch.isTriggered());
-        telemetry.addData("Turret Angle (deg)", myRobot.getTurret().getCurrentAngleDeg());
-        telemetry.addData("Turret Raw Encoder (deg)", myRobot.getTurret().getRawEncoderDeg());
-        telemetry.addData("Turret Zero (deg)", myRobot.getTurret().getZeroAngleDeg());
+        Turret turret = myRobot.getTurret();
+        telemetry.addData("Turret Homed", turret.isHomed());
+        telemetry.addData("Turret Homing Active", turret.isHoming());
+        telemetry.addData("Turret Limit Triggered", turret.turretLimitSwitch.isTriggered());
+        telemetry.addData("Turret Angle (deg)", "%.2f", turret.getCurrentAngleDeg());
+        telemetry.addData("Turret Limits (CCW / CW)", "%.1f / %.1f", turret.getMinCcwAngleDeg(), turret.getMaxCwAngleDeg());
+        telemetry.addData("Turret Raw Encoder (deg)", "%.2f", turret.getRawEncoderDeg());
+        telemetry.addData("Turret Zero (deg)", "%.2f", turret.getZeroAngleDeg());
+
+        // 360 deg CW calibration telemetry
+        telemetry.addData("CW 360 Cal Active", turret.isCwCalActive());
+        telemetry.addData("CW 360 Cal Status", turret.getCwCalStatus());
+        telemetry.addData("CW 360 Encoder Delta (deg)", "%.3f", turret.getLastMeasuredEncoderDeltaDeg());
+        telemetry.addData("CW 360 Computed ANGLE_SCALE", "%.8f", turret.getLastComputedAngleScale());
+
+        telemetry.addData("Shooter Active", myRobot.getShooter().isShooting());
+
         telemetry.update();
     }
 

@@ -14,6 +14,7 @@ import dev.nextftc.robot.drive.DriveCommands;
 import dev.nextftc.v2.pedro.PedroMechanism;
 import org.firstinspires.ftc.teamcode.data.Alliance;
 import org.firstinspires.ftc.teamcode.mechanisms.Drivetrain;
+import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.mechanisms.Transfer;
 import org.firstinspires.ftc.teamcode.mechanisms.Turret;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -30,6 +31,7 @@ public class MyRobot implements NextRobot {
     private final Intake intake = new Intake();
     private final Transfer transfer = new Transfer();
     private final Turret turret = new Turret();
+    private final Shooter shooter = new Shooter();
     public MyRobot() {
     }
 
@@ -63,6 +65,9 @@ public class MyRobot implements NextRobot {
     public Turret getTurret() {
         return turret;
     }
+    public Shooter getShooter() {
+        return shooter;
+    }
     public void startDrive(Gamepad gamepad1) {
         DriveCommands.mecanumDrive(
                 drivetrain.frontLeft,
@@ -87,6 +92,6 @@ public class MyRobot implements NextRobot {
     @Override
     public Set<Mechanism> getMechanisms() {
 
-        return Set.of(intake, transfer, turret, drivetrain, pedroMechanism);
+        return Set.of(intake, transfer, turret, shooter, drivetrain, pedroMechanism);
     }
 }
